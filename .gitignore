@@ -1,0 +1,28 @@
+# Binaries & build outputs
+/bin/
+/dist/
+*.exe
+*.dll
+*.msi
+*.deb
+*.rpm
+*.AppImage
+aethermesh
+aethermeshd
+aethermesh-tray
+
+# Database & local state
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+
+# Node / Dashboard
+dashboard/node_modules/
+dashboard/dist/
+
+# IDE & OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
