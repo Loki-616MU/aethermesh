@@ -1,0 +1,35 @@
+[Unit]
+Description=AetherMesh overlay daemon (WireGuard, NAT64, DNS64, control API)
+Documentation=https://github.com/Loki-616MU/aethermesh
+Wants=network-online.target
+After=network-online.target systemd-resolved.service
+
+[Service]
+ExecStart=/usr/bin/aethermeshd --config /etc/aethermesh/config.yaml
+Restart=on-failure
+RestartSec=5s
+
+# Runs as root because split-DNS registration with systemd-resolved needs it,
+# but holds only the capabilities networking requires.
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW
+
+StateDirectory=aethermesh
+StateDirectoryMode=0700
+RuntimeDirectory=aethermesh
+WorkingDirectory=/var/lib/aethermesh
+UMask=0077
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+# ip6tables (jool mode) takes its lock file in /run.
+ReadWritePaths=/run
+ProtectHome=yes
+PrivateTmp=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+DevicePolicy=closed
+DeviceAllow=/dev/net/tun rw
+
+[Install]
+WantedBy=multi-user.target

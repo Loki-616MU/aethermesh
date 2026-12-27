@@ -1,0 +1,32 @@
+# aethermeshd configuration: flat "key: value" lines, one per daemon flag
+# (`aethermeshd help` lists them). Flags given on the command line win.
+# After editing: sudo systemctl restart aethermeshd
+
+# Join the mesh by naming this site. Until all three are set, the daemon only
+# serves the API and dashboard.
+# site-name: onprem
+# site-index: 1                # fixes this site's IPv6 prefixes; every node must
+                               # register a given site with the same index
+# ipv4-cidr: 10.10.0.0/16      # may overlap with other sites
+# underlay-ip: 203.0.113.10    # address other sites reach this host at
+# wg-endpoint: 203.0.113.10:51820
+wg-port: 51820
+
+# netstack translates in userspace. jool translates in the kernel and needs the
+# jool module; mock carries no traffic and is for trying out the API.
+dataplane: netstack
+interface: aethermesh0
+mtu: 1400
+
+# The API and dashboard have no authentication. Keep them on loopback.
+listen: 127.0.0.1:8080
+metrics: 127.0.0.1:9090
+
+db: /var/lib/aethermesh/aethermesh.db
+key-file: /var/lib/aethermesh/private.key
+
+# Resolvers for names outside aethermesh.internal (comma-separated ip:port).
+# dns-upstream: 1.1.1.1:53
+# Serve mesh DNS on an extra host address, for other machines on the LAN.
+# dns-listen: 10.10.0.1:53
+# verbose: true

@@ -64,6 +64,7 @@ type RegisterSiteRequest struct {
 	WGPubKey   string `json:"wg_pubkey,omitempty"`
 	WGEndpoint string `json:"wg_endpoint,omitempty"`
 	Pool4CIDR  string `json:"pool4_cidr,omitempty"`
+	SiteIndex  int    `json:"site_index,omitempty"`
 }
 
 // ServiceRecord maps a virtual FQDN (*.aethermesh.internal) to a site's local IPv4.

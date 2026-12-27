@@ -1,0 +1,102 @@
+# Local dry run (needs npm and pwsh):
+#   (cd dashboard && npm ci && npm run build)
+#   goreleaser release --snapshot --clean
+version: 2
+project_name: aethermesh
+
+before:
+  hooks:
+    # These run after GoReleaser's clean-tree check, which is why they live here
+    # and not in the workflow: both write files inside the repository.
+    - sh internal/webui/build-ui.sh --copy
+    - pwsh -NoProfile -File infrastructure/windows/fetch-wintun.ps1 -Arch amd64 -OutDir build/wintun/amd64
+    - pwsh -NoProfile -File infrastructure/windows/fetch-wintun.ps1 -Arch arm64 -OutDir build/wintun/arm64
+
+builds:
+  - &linux
+    id: daemon-linux
+    main: ./cmd/aethermeshd
+    binary: aethermeshd
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+    goos: [linux]
+    goarch: [amd64, arm64]
+  - <<: *linux
+    id: cli-linux
+    main: ./cmd/aethermesh
+    binary: aethermesh
+  - <<: *linux
+    id: tray-linux
+    main: ./cmd/aethermesh-tray
+    binary: aethermesh-tray
+  - <<: *linux
+    id: daemon-windows
+    goos: [windows]
+  - <<: *linux
+    id: cli-windows
+    main: ./cmd/aethermesh
+    binary: aethermesh
+    goos: [windows]
+  - <<: *linux
+    id: tray-windows
+    main: ./cmd/aethermesh-tray
+    binary: aethermesh-tray
+    goos: [windows]
+    ldflags: ["-s -w -H=windowsgui -X main.version={{ .Version }}"]
+
+archives:
+  - id: linux
+    ids: [daemon-linux, cli-linux, tray-linux]
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - README.md
+      - src: infrastructure/linux/aethermeshd.service
+        strip_parent: true
+      - src: infrastructure/linux/config.yaml.example
+        strip_parent: true
+  - id: windows
+    ids: [daemon-windows, cli-windows, tray-windows]
+    formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - README.md
+      # wintun.dll and its license, fetched and verified by the hooks above.
+      - src: "build/wintun/{{ .Arch }}/*"
+        strip_parent: true
+
+nfpms:
+  - id: packages
+    package_name: aethermesh
+    ids: [daemon-linux, cli-linux, tray-linux]
+    formats: [deb, rpm]
+    bindir: /usr/bin
+    maintainer: Loki-616MU <Loki-616MU@users.noreply.github.com>
+    homepage: https://github.com/Loki-616MU/aethermesh
+    description: Overlay network for sites with overlapping IPv4 ranges, using WireGuard, NAT64 and DNS64.
+    section: net
+    contents:
+      - src: infrastructure/linux/aethermeshd.service
+        dst: /usr/lib/systemd/system/aethermeshd.service
+      - src: infrastructure/linux/config.yaml.example
+        dst: /etc/aethermesh/config.yaml
+        type: config|noreplace
+    scripts:
+      postinstall: infrastructure/linux/scripts/postinstall.sh
+      preremove: infrastructure/linux/scripts/preremove.sh
+      postremove: infrastructure/linux/scripts/postremove.sh
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot"
+
+changelog:
+  sort: asc
+  filters:
+    exclude: ["^docs:", "^test:", "^chore:"]
+
+release:
+  prerelease: auto

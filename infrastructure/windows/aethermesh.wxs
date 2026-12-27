@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Build (WiX 5):
+    wix extension add -g WixToolset.Util.wixext/5.0.2
+    wix build -arch x64 -ext WixToolset.Util.wixext -d Version=1.0.0 -d BinDir=C:\path\to\bin aethermesh.wxs
+
+  BinDir holds aethermeshd.exe, aethermesh.exe, aethermesh-tray.exe and the
+  wintun.dll produced by fetch-wintun.ps1.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Package Name="AetherMesh" Manufacturer="AetherMesh" Version="$(Version)"
+           UpgradeCode="6B1B8E52-3C0E-4C55-9B43-2C7C6B0B9A41" Scope="perMachine">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of AetherMesh is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- Program Files is writable by administrators only, which prevents wintun.dll side-loading. -->
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="AetherMesh" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="MenuFolder" Name="AetherMesh" />
+    </StandardDirectory>
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="DataFolder" Name="AetherMesh" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="AetherMesh">
+      <ComponentGroupRef Id="Application" />
+    </Feature>
+
+    <ComponentGroup Id="Application">
+      <Component Id="Daemon" Directory="INSTALLFOLDER">
+        <File Source="$(BinDir)\aethermeshd.exe" KeyPath="yes" />
+        <ServiceInstall Name="aethermeshd" DisplayName="AetherMesh Daemon"
+                        Description="WireGuard overlay, NAT64 and DNS64 for sites with overlapping IPv4 ranges."
+                        Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem"
+                        Arguments="--config &quot;[DataFolder]config.yaml&quot;">
+          <ServiceDependency Id="Nsi" />
+          <ServiceDependency Id="Tcpip" />
+          <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart"
+                              ThirdFailureActionType="restart" RestartServiceDelayInSeconds="5"
+                              ResetPeriodInDays="1" />
+        </ServiceInstall>
+        <ServiceControl Name="aethermeshd" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+      </Component>
+
+      <Component Id="Wintun" Directory="INSTALLFOLDER">
+        <File Source="$(BinDir)\wintun.dll" KeyPath="yes" />
+      </Component>
+
+      <Component Id="Cli" Directory="INSTALLFOLDER">
+        <File Source="$(BinDir)\aethermesh.exe" KeyPath="yes" />
+        <Environment Id="CliPath" Name="PATH" Value="[INSTALLFOLDER]" Part="last" Action="set" System="yes" />
+      </Component>
+
+      <Component Id="Tray" Directory="INSTALLFOLDER">
+        <File Id="TrayExe" Source="$(BinDir)\aethermesh-tray.exe" KeyPath="yes">
+          <Shortcut Id="TrayShortcut" Directory="MenuFolder" Name="AetherMesh"
+                    WorkingDirectory="INSTALLFOLDER" Advertise="yes" />
+        </File>
+        <RemoveFolder Id="RemoveMenuFolder" Directory="MenuFolder" On="uninstall" />
+      </Component>
+
+      <!-- State and keys: SYSTEM and Administrators only, kept across uninstall. -->
+      <Component Id="DataDirectory" Directory="DataFolder" Permanent="yes">
+        <CreateFolder>
+          <PermissionEx Sddl="O:SYG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)" />
+        </CreateFolder>
+      </Component>
+    </ComponentGroup>
+
+    <!-- Also restart when the daemon exits with an error, not only when it crashes. -->
+    <SetProperty Id="RestartOnError" Before="RestartOnError" Sequence="execute"
+                 Value="&quot;[System64Folder]sc.exe&quot; failureflag aethermeshd 1" />
+    <CustomAction Id="RestartOnError" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+
+    <!-- Remove the split-DNS rule on uninstall in case the daemon could not. The ID is netif.NRPTRuleID. -->
+    <SetProperty Id="CleanNrpt" Before="CleanNrpt" Sequence="execute"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -Command &quot;Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig\{6B1C1F0E-7A3D-4C52-9E64-AE7E4E5D0064}', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient\DnsPolicyConfig\{6B1C1F0E-7A3D-4C52-9E64-AE7E4E5D0064}'; Clear-DnsClientCache&quot;" />
+    <CustomAction Id="CleanNrpt" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="RestartOnError" After="InstallServices" Condition="NOT (REMOVE=&quot;ALL&quot;)" />
+      <Custom Action="CleanNrpt" After="StopServices"
+              Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>
